@@ -737,7 +737,8 @@ class Enhancer:
             # wait for idle() (spare time between frames), or until they show
             later = need & ~core
             need = need & core
-            self._idle_jobs[which] = (st, f, idx, pal, tkeys, tmat, table, later) if later.any() else None
+            self._idle_jobs[which] = ((st, f, idx, pal, tkeys, tmat, table, later, self._kind, off)
+                                      if later.any() else None)
         if need.any():
             for r0, rl, c0, cl in self._bands(need):
                 self._render_into(st, f, idx, pal, tkeys, tmat, table, r0, rl, c0, cl)
@@ -762,7 +763,7 @@ class Enhancer:
         for which, job in list(self._idle_jobs.items()):
             if job is None:
                 continue
-            st, f, idx, pal, tkeys, tmat, table, later = job
+            st, f, idx, pal, tkeys, tmat, table, later, kind, off = job
             later = later & st.stale
             if not later.any():
                 self._idle_jobs[which] = None
@@ -774,7 +775,15 @@ class Enhancer:
                 a = int(cr[0])
                 n = int((cr[-1] - a) % 32) + 1
                 rr0, rrl = (a - MARGIN, n + 2 * MARGIN) if n + 2 * MARGIN < 32 else (0, 32)
-                self._render_into(st, f, idx, pal, tkeys, tmat, table, rr0, rrl, c0, cl)
+                # drawn with this layer's own line-art regions and offset, as
+                # layer() drew it: those are per layer, and the last layer drawn
+                # this frame (often the status bar) has left its own
+                keep = self._kind, self._off
+                self._kind, self._off = kind, off
+                try:
+                    self._render_into(st, f, idx, pal, tkeys, tmat, table, rr0, rrl, c0, cl)
+                finally:
+                    self._kind, self._off = keep
                 mc = 0 if cl == 32 else MARGIN
                 rows = (np.arange(a, a + n)) % 32
                 cols = np.arange(c0 + mc, c0 + cl - mc) % 32
